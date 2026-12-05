@@ -48,7 +48,7 @@ export function parseFdDate(s: string): Date | null {
   return new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[1]), 12));
 }
 
-export interface NamedResult { home: string; away: string; hg: number; ag: number; date: Date }
+export interface NamedResult { home: string; away: string; hg: number; ag: number; date: Date; hh?: number; ha?: number }
 
 export function csvToResults(text: string): NamedResult[] {
   const out: NamedResult[] = [];
@@ -57,7 +57,9 @@ export function csvToResults(text: string): NamedResult[] {
     const date = parseFdDate(r.Date ?? "");
     const home = r.HomeTeam ?? r.Home, away = r.AwayTeam ?? r.Away;
     if (!home || !away || !date || r.FTHG === "" || !Number.isFinite(hg) || !Number.isFinite(ag)) continue;
-    out.push({ home, away, hg, ag, date });
+    const hh = r.HTHG === "" || r.HTHG == null ? undefined : Number(r.HTHG);
+    const ha = r.HTAG === "" || r.HTAG == null ? undefined : Number(r.HTAG);
+    out.push({ home, away, hg, ag, date, ...(Number.isFinite(hh) && Number.isFinite(ha) ? { hh, ha } : {}) });
   }
   return out;
 }
@@ -76,4 +78,20 @@ export function indexResults(named: NamedResult[]): { results: Result[]; names: 
   const id = (n: string) => { if (!idx.has(n)) idx.set(n, idx.size); return idx.get(n)!; };
   const results = named.map((r) => ({ home: id(r.home), away: id(r.away), hg: r.hg, ag: r.ag, date: r.date }));
   return { results, names: [...idx.keys()] };
+}
+
+/** Share of goals scored before half-time across these results (default 0.45 if no HT data). */
+export function firstHalfShare(named: NamedResult[]): number {
+  let h1 = 0, all = 0;
+  for (const r of named) if (r.hh != null && r.ha != null) { h1 += r.hh + r.ha; all += r.hg + r.ag; }
+  return all >= 100 ? Math.min(0.55, Math.max(0.35, h1 / all)) : 0.45;
+}
+
+/** Compact match history stored per team for the analysis bullets. */
+export interface HistMatch { d: string; h: string; a: string; hg: number; ag: number; hh?: number; ha?: number }
+
+export function teamHistory(named: NamedResult[], team: string, limit = 60): HistMatch[] {
+  return named.filter((r) => r.home === team || r.away === team)
+    .sort((x, y) => y.date.getTime() - x.date.getTime()).slice(0, limit)
+    .map((r) => ({ d: r.date.toISOString().slice(0, 10), h: r.home, a: r.away, hg: r.hg, ag: r.ag, ...(r.hh != null ? { hh: r.hh, ha: r.ha } : {}) }));
 }

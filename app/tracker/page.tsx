@@ -2,6 +2,7 @@ import { db, must } from "@/lib/db.ts";
 import { env } from "@/lib/env.ts";
 import { SlipActions } from "@/components/SlipActions.tsx";
 import { SyncButton } from "@/components/SyncButton.tsx";
+import { trackRecord } from "@/lib/track.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,8 @@ const naira = (x: number) => `₦${Math.round(x).toLocaleString()}`;
 export default async function Tracker() {
   let slips: any[] = [];
   let error = "";
+  let rec: Awaited<ReturnType<typeof trackRecord>> | null = null;
+  try { rec = await trackRecord(); } catch (e: any) { error = e.message; }
   try {
     slips = must(await db().from("slips")
       .select("id,created_at,stake,total_odds,booking_code,status,payout,legs(id,label,status,model_prob,price,fixture:fixtures(kickoff,home_goals,away_goals,home:teams!fixtures_home_id_fkey(name),away:teams!fixtures_away_id_fkey(name)))")
@@ -31,10 +34,46 @@ export default async function Tracker() {
   return (
     <>
       <div className="bar" style={{ marginTop: 20 }}>
-        <h1 style={{ fontSize: 36 }}>Tracker</h1>
+        <h1 style={{ fontSize: 36 }}>Track record</h1>
         <SyncButton />
       </div>
       {error && <p className="note">{error}</p>}
+
+      {rec && (
+        <section className="card" style={{ marginBottom: 20 }}>
+          <h2 style={{ fontSize: 24 }}>The app&apos;s calls</h2>
+          <p className="small mute">Every headline call is logged before kickoff and graded after full time, whether you bet on it or not. Give it 50+ calls before drawing conclusions.</p>
+          {!rec.main.n ? <p className="mute">No graded calls yet. They appear here after the matches finish and the next sync runs.</p> : <>
+            <div className="kpis">
+              <div className="card"><span className="small mute">Headline calls landed</span><b className="num">{Math.round((rec.main.won / rec.main.n) * 100)}%</b><span className="small mute">{rec.main.won} of {rec.main.n}</span></div>
+              {rec.byTier.map((b) => (
+                <div className="card" key={b.key}><span className="small mute">{b.key} calls</span><b className="num">{Math.round((b.won / b.n) * 100)}%</b><span className="small mute">{b.won}/{b.n} · model expected {Math.round(b.avgP * 100)}%</span></div>
+              ))}
+            </div>
+            <div className="grid2" style={{ margin: 0 }}>
+              <div className="scroll">
+                <h3 style={{ fontSize: 18 }}>By type of call (all options)</h3>
+                <table><thead><tr><th>Call</th><th>Graded</th><th>Landed</th><th>Expected</th></tr></thead>
+                  <tbody>{rec.byCall.slice(0, 14).map((b) => <tr key={b.key}><td>{b.key}</td><td className="num">{b.n}</td><td className={`num ${b.won / b.n >= b.avgP ? "pos" : ""}`}>{Math.round((b.won / b.n) * 100)}%</td><td className="num mute">{Math.round(b.avgP * 100)}%</td></tr>)}</tbody></table>
+              </div>
+              <div className="scroll">
+                <h3 style={{ fontSize: 18 }}>By league (headline calls)</h3>
+                <table><thead><tr><th>League</th><th>Graded</th><th>Landed</th></tr></thead>
+                  <tbody>{rec.byLeague.map((b) => <tr key={b.key}><td>{b.key}</td><td className="num">{b.n}</td><td className="num">{Math.round((b.won / b.n) * 100)}%</td></tr>)}</tbody></table>
+              </div>
+            </div>
+            <h3 style={{ fontSize: 18, marginTop: 16 }}>Latest graded calls</h3>
+            <table><tbody>{rec.recent.map((r: any) => (
+              <tr key={r.id}>
+                <td>{r.fixture.home.name} {r.fixture.home_goals}–{r.fixture.away_goals} {r.fixture.away.name}<br /><span className="small mute">{r.label} · {r.tier}</span></td>
+                <td className="num mute">{Math.round(Number(r.prob) * 100)}%</td>
+                <td><span className={`res ${r.status}`}>{r.status === "won" ? "✓" : "✗"}</span></td>
+              </tr>
+            ))}</tbody></table>
+          </>}
+        </section>
+      )}
+      <h2 style={{ fontSize: 24, margin: "8px 0" }}>My slips</h2>
       <div className="kpis">
         <div className="card"><span className="small mute">Profit / loss</span><b className={`num ${pnl >= 0 ? "pos" : ""}`} style={pnl < 0 ? { color: "var(--red)" } : undefined}>{pnl >= 0 ? "+" : "−"}{naira(Math.abs(pnl))}</b></div>
         <div className="card"><span className="small mute">ROI</span><b className="num">{staked ? `${((pnl / staked) * 100).toFixed(1)}%` : "–"}</b></div>

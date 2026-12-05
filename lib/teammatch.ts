@@ -25,6 +25,7 @@ const ALIASES: Record<string, string> = {
   "lyon": "olympique lyonnais", "inter": "inter", "milan": "ac milan", "roma": "as roma", "verona": "hellas verona",
   "psv eindhoven": "psv", "for sittard": "fortuna sittard", "nijmegen": "nec nijmegen", "waalwijk": "rkc waalwijk",
   "sp lisbon": "sporting cp", "sporting": "sporting cp", "guimaraes": "vitoria guimaraes", "sp braga": "sc braga",
+  "buyuksehyr": "basaksehir", "istanbul basaksehir": "basaksehir", "karagumruk": "fatih karagumruk", "goztep": "goztepe",
   "st johnstone": "st johnstone", "st mirren": "st mirren", "hearts": "heart of midlothian", "dundee united": "dundee utd",
 };
 

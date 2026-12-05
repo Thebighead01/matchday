@@ -50,6 +50,7 @@ export function MarketsTable({ rated, lines, fixture }: Props) {
         </tbody>
       </table>
       {!rated && <p className="note">No model rating for one or both teams yet, so these numbers are the bookmaker&apos;s view and no edge is shown.</p>}
+      {bestKey && bestKey.e! > 0.1 && <p className="note">An edge above 10% against a major bookmaker usually means the model is missing something (a promoted side, injuries, a new manager). Check the news before trusting it.</p>}
       <p className="small mute">Model = statistics (+ research if run). Final = model blended with the bookmaker&apos;s margin-free odds. Edge uses your SportyBet price if entered, otherwise the API bookmaker. *Quarter-Kelly share of bankroll.</p>
     </div>
   );

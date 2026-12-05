@@ -38,7 +38,7 @@ export interface ApiFixture {
   league: { id: number; name: string; country: string; logo: string; season: number; round?: string };
   teams: { home: { id: number; name: string; logo: string }; away: { id: number; name: string; logo: string } };
   goals: { home: number | null; away: number | null };
-  score?: { fulltime?: { home: number | null; away: number | null } };
+  score?: { fulltime?: { home: number | null; away: number | null }; halftime?: { home: number | null; away: number | null } };
 }
 
 export interface ApiOdds {

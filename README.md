@@ -5,16 +5,17 @@ Next.js 15 on Vercel, Supabase (Postgres), API-Football for data, Claude API for
 
 ## What it does
 
-- **Fixtures** for yesterday → today + 2 days, every tracked league, with model 1X2 probabilities and a value badge where a price beats the model.
-- **Model**: time-weighted Dixon–Coles team ratings fitted per league from this season and last season's results (free CSVs from football-data.co.uk for the main European leagues, matched to API-Football teams by name; API-Football history on a paid plan for the rest) (recent games count more, every team is pulled toward average so small samples don't overreact). Prices 1X2, double chance, over/under 1.5/2.5/3.5 and GG/NG, then blends with the bookmaker's margin-free odds (`MARKET_BLEND`, default 0.5).
-- **Research agent** (per match, on demand): Claude searches current news for injuries, suspensions, rotation, motivation and form, writes a sourced dossier, and converts it into bounded adjustments (±20% max) to each side's attack and defence.
-- **Slip builder**: add selections, enter your SportyBet odds, see combined odds, model probability and expected return, copy the slip, save it to the tracker.
-- **Tracker**: auto-settles legs and slips from results, shows P&L, ROI, hit rate and a calibration table (does a "70%" pick actually win 70% of the time?).
+- **Today's calls**: the model's headline pick for every match, grouped into Bankers (75%+), Strong (62–75%) and Value (priced above the model), each with the lowest odds worth taking.
+- **Match pages**: predicted score, win/draw/win chances, the main call, up to 8 more options (straight win, double chance, over 0.5/1.5/2.5/3.5, GG/NG, goal in 1st half, highest-scoring half) and a written analysis: form, home/away numbers, goal patterns, head-to-head, absences.
+- **Track record**: every call is logged before kickoff and graded after full time, by tier, type of call and league.
+- **Model**: time-weighted Dixon–Coles team ratings from this season and last (free CSVs from football-data.co.uk, matched to API-Football teams by name), promoted teams start below average, blended with bookmaker odds where available.
+- **Research agent** (optional, needs Anthropic credits): reads current news and nudges each side's expected goals.
+- **Slip builder + My slips**: copy a slip for SportyBet and track your own stakes.
 
 ## Setup (about 20 minutes)
 
 1. **API-Football**: sign up at <https://dashboard.api-football.com> (free plan, no card). Copy the API key.
-2. **Supabase**: create a project at <https://supabase.com>. In *SQL Editor*, paste `supabase/schema.sql` and run it. From *Settings → API* copy the project URL and the `service_role` key.
+2. **Supabase**: create a project at <https://supabase.com>. In *SQL Editor*, paste `supabase/schema.sql` and run it. (Upgrading an existing install? Run `supabase/migration-002-calls.sql` instead.) From *Settings → API* copy the project URL and the `service_role` key.
 3. **Anthropic**: create an API key at <https://console.anthropic.com> and add a little credit.
 4. **Deploy**: push this folder to a private GitHub repo, import it in Vercel, and add the environment variables from `.env.example`:
    - `API_FOOTBALL_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`

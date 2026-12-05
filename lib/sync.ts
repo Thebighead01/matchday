@@ -6,7 +6,8 @@ import { env } from "./env.ts";
 import { TRACKED_LEAGUES } from "./leagues.ts";
 import { mapApiOdd, settle } from "./markets.ts";
 import { fitLeague, type Result } from "./model.ts";
-import { FD_CODES, fetchSeason, indexResults } from "./footballdata.ts";
+import { FD_CODES, fetchSeason, firstHalfShare, indexResults, teamHistory } from "./footballdata.ts";
+import { fixturesWindow, logCalls, settleCalls } from "./track.ts";
 import { matchTeams } from "./teammatch.ts";
 
 const FINISHED = new Set(["FT", "AET", "PEN"]);
@@ -41,6 +42,7 @@ async function storeFixtures(list: ApiFixture[]) {
       id: f.fixture.id, league_id: f.league.id, season: f.league.season, kickoff: f.fixture.date,
       status: f.fixture.status.short, home_id: f.teams.home.id, away_id: f.teams.away.id,
       home_goals: ft?.home ?? f.goals.home, away_goals: ft?.away ?? f.goals.away,
+      home_ht: f.score?.halftime?.home ?? null, away_ht: f.score?.halftime?.away ?? null,
       round: f.league.round ?? null, venue: f.fixture.venue?.name ?? null, updated_at: new Date().toISOString(),
     });
   }
@@ -50,7 +52,7 @@ async function storeFixtures(list: ApiFixture[]) {
 }
 
 /** Season-history upserts must not overwrite a league's current season with an old one. */
-async function storeHistory(list: ApiFixture[]) {
+export async function storeHistory(list: ApiFixture[]) {
   if (!list.length) return;
   const teams = new Map<number, object>();
   for (const f of list) {
@@ -62,6 +64,7 @@ async function storeHistory(list: ApiFixture[]) {
     id: f.fixture.id, league_id: f.league.id, season: f.league.season, kickoff: f.fixture.date,
     status: f.fixture.status.short, home_id: f.teams.home.id, away_id: f.teams.away.id,
     home_goals: f.score?.fulltime?.home ?? f.goals.home, away_goals: f.score?.fulltime?.away ?? f.goals.away,
+    home_ht: f.score?.halftime?.home ?? null, away_ht: f.score?.halftime?.away ?? null,
     round: f.league.round ?? null, venue: f.fixture.venue?.name ?? null, updated_at: new Date().toISOString(),
   })), "id");
 }
@@ -88,7 +91,13 @@ export async function fitFromFootballData(leagueId: number, season: number): Pro
   const named = [...cur, ...prev];
   if (named.length < 30) return `only ${named.length} results found`;
   const { results, names } = indexResults(named);
-  const fit = fitLeague(results);
+  // Promoted teams: in this season's file but not last season's. Start them well below average,
+  // otherwise a newly promoted side is treated as mid-table until it has played many games.
+  const prevNames = new Set(prev.flatMap((r) => [r.home, r.away]));
+  const priors = new Map<number, { attack: number; defence: number }>();
+  const promoted: string[] = [];
+  if (prevNames.size >= 10) names.forEach((n, i) => { if (!prevNames.has(n)) { priors.set(i, { attack: 0.78, defence: 1.25 }); promoted.push(n); } });
+  const fit = fitLeague(results, { priors, prior: 6 });
   // teams we need ratings for: every team appearing in this league's stored fixtures
   const fx = must(await db().from("fixtures").select("home_id,away_id").eq("league_id", leagueId).limit(5000), "league fixtures") as any[];
   const ids = [...new Set(fx.flatMap((f) => [f.home_id, f.away_id]))];
@@ -97,18 +106,20 @@ export async function fitFromFootballData(leagueId: number, season: number): Pro
   const curNames = new Set(cur.flatMap((r) => [r.home, r.away]));
   const pool = curNames.size >= 10 ? names.filter((n) => curNames.has(n)) : names;
   const map = matchTeams(teams, pool);
-  const rows: object[] = [];
+  const rows: object[] = [], stats: object[] = [];
   for (const [teamId, name] of map) {
     const t = fit.teams.get(names.indexOf(name));
     if (t) rows.push({ league_id: leagueId, team_id: teamId, attack: t.attack, defence: t.defence, games: t.games });
+    stats.push({ league_id: leagueId, team_id: teamId, fd_name: name, hist: teamHistory(named, name), updated_at: new Date().toISOString() });
   }
   await upsertChunks("ratings", rows, "league_id,team_id");
-  must(await db().from("league_params").upsert({ league_id: leagueId, mu: fit.mu, home_adv: fit.homeAdv, rho: fit.rho, matches_used: fit.matches, fitted_at: new Date().toISOString() }), "save params");
+  await upsertChunks("team_stats", stats, "league_id,team_id", 50);
+  must(await db().from("league_params").upsert({ league_id: leagueId, mu: fit.mu, home_adv: fit.homeAdv, rho: fit.rho, h1_share: firstHalfShare(named), matches_used: fit.matches, fitted_at: new Date().toISOString() }), "save params");
   const unmatched = teams.filter((t) => !map.has(t.id)).map((t) => t.name);
-  return `${fit.matches} results, ${rows.length}/${teams.length} teams matched${unmatched.length ? ` (unmatched: ${unmatched.slice(0, 4).join(", ")})` : ""}`;
+  return `${fit.matches} results, ${rows.length}/${teams.length} teams matched${promoted.length ? `, promoted: ${promoted.join(", ")}` : ""}${unmatched.length ? ` (unmatched: ${unmatched.slice(0, 4).join(", ")})` : ""}`;
 }
 
-export async function runSync(budgetMs = 270_000, only?: ("fixtures" | "results" | "odds" | "injuries" | "settle")[]): Promise<SyncLog> {
+export async function runSync(budgetMs = 270_000, only?: ("fixtures" | "results" | "odds" | "injuries" | "settle" | "calls")[]): Promise<SyncLog> {
   const deadline = Date.now() + budgetMs;
   const left = () => deadline - Date.now();
   const log: SyncLog = { steps: [], errors: [], apiCalls: 0, remainingToday: null, done: true };
@@ -139,7 +150,8 @@ export async function runSync(budgetMs = 270_000, only?: ("fixtures" | "results"
     const upcoming = must(await db().from("fixtures").select("league_id").gte("kickoff", from).limit(5000), "upcoming") as any[];
     const ids = [...new Set(upcoming.map((r) => r.league_id))];
     const leagues = must(await db().from("leagues").select("id,season,results_synced_at").in("id", ids.length ? ids : [-1]), "leagues") as any[];
-    const stale = leagues.filter((l) => !l.results_synced_at || Date.now() - new Date(l.results_synced_at).getTime() > 20 * 3600e3);
+    // football-data leagues cost no API calls, so refit them hourly; API-history leagues daily.
+    const stale = leagues.filter((l) => !l.results_synced_at || Date.now() - new Date(l.results_synced_at).getTime() > (FD_CODES[l.id] ? 1 : 20) * 3600e3);
     let done = 0;
     for (const l of stale) {
       if (left() < 25_000) { log.done = false; break; }
@@ -218,18 +230,25 @@ export async function runSync(budgetMs = 270_000, only?: ("fixtures" | "results"
       const { response } = await api<ApiFixture>("/fixtures", { ids: ids.slice(i, i + 20).join("-") });
       await storeHistory(response);
     }
-    const fresh = must(await db().from("legs").select("id,slip_id,market,selection,fixtures(status,home_goals,away_goals)").eq("status", "open").limit(1000), "legs") as any[];
+    const fresh = must(await db().from("legs").select("id,slip_id,market,selection,fixtures(status,home_goals,away_goals,home_ht,away_ht)").eq("status", "open").limit(1000), "legs") as any[];
     let settled = 0;
     const slipIds = new Set<number>();
     for (const l of fresh) {
       const f = l.fixtures;
       let status: string | null = null;
       if (VOID.has(f.status)) status = "void";
-      else if (FINISHED.has(f.status) && f.home_goals != null) status = settle(l.market, l.selection, f.home_goals, f.away_goals);
+      else if (FINISHED.has(f.status) && f.home_goals != null) status = settle(l.market, l.selection, f.home_goals, f.away_goals, f.home_ht, f.away_ht);
       if (status) { must(await db().from("legs").update({ status }).eq("id", l.id), "settle leg"); settled++; slipIds.add(l.slip_id); }
     }
     for (const id of slipIds) await settleSlip(id);
-    log.steps.push(`settle: ${settled} legs settled`);
+    const calls = await settleCalls();
+    log.steps.push(`settle: ${settled} legs, ${calls} calls settled`);
+  });
+
+  // 6. Log the app's calls for upcoming matches (updated until kickoff), for the track record.
+  if (want("calls")) await step("calls", async () => {
+    const n = await logCalls(await fixturesWindow());
+    log.steps.push(`calls: ${n} logged for upcoming matches`);
   });
 
   log.apiCalls = usage.calls;

@@ -88,3 +88,49 @@ details summary{cursor:pointer;font-weight:600}
 /* tracker */
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
 .kpis .card b{display:block;font-family:var(--font-display);font-size:32px}
+
+/* ---- tipster views ---- */
+.tier{display:inline-flex;align-items:center;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap;letter-spacing:.01em}
+.tier.Banker{background:var(--pitch);color:var(--chalk)}
+.tier.Strong{background:light-dark(#d9efe0,#1d3a28);color:var(--pos)}
+.tier.Lean{background:light-dark(#eef0ec,#1c2620);color:var(--mute)}
+.tier.Long{background:light-dark(#fff3c4,#3a3410);color:light-dark(#6b5300,#ffd21f)}
+.calls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:8px 0 18px}
+.calls h3{font-size:20px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.calls ol{list-style:none;margin:0;padding:0}
+.calls li a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.calls li a:hover .what{text-decoration:underline}
+.calls .what{font-weight:600}
+.calls .who{font-size:13px;color:var(--mute);grid-column:1}
+.calls .pp{grid-row:1/span 2;grid-column:2;text-align:right;font-family:var(--font-display);font-size:22px;line-height:1}
+.calls .pp small{display:block;font-family:var(--font-body);font-size:12px;color:var(--mute)}
+.mc{display:grid;grid-template-columns:52px minmax(0,1fr) 64px minmax(0,230px);gap:12px;align-items:center;padding:12px;border-bottom:1px solid var(--line);text-decoration:none}
+.mc:hover{background:light-dark(#f7faf6,#18271e)}
+.mc .ps{font-family:var(--font-display);font-size:24px;text-align:center;line-height:1}
+.mc .ps small{display:block;font-family:var(--font-body);font-size:11px;color:var(--mute);margin-top:2px}
+.mc .call{display:grid;gap:3px;justify-items:end;text-align:right}
+.mc .call b{font-size:15px}
+.mc .call span.num{font-size:13px;color:var(--mute)}
+.res{font-weight:700}.res.won{color:var(--pos)}.res.lost{color:var(--red)}
+@media(max-width:700px){.mc{grid-template-columns:44px minmax(0,1fr) 56px}.mc .call{grid-column:2/4;justify-items:start;text-align:left;display:flex;flex-wrap:wrap;gap:6px;align-items:center}}
+.ourcall{background:var(--pitch);color:var(--chalk);border-radius:14px;padding:18px;display:grid;gap:8px}
+.ourcall .lbl{font-size:13px;opacity:.85}
+.ourcall h2{font-size:clamp(26px,3.4vw,36px)}
+.ourcall .meta{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ourcall .big{font-family:var(--font-display);font-size:34px;line-height:1}
+.ourcall button{background:var(--lamp);color:#1a1a00;border:0;font-weight:600}
+.ourcall .tier.Banker{background:var(--chalk);color:var(--pitch)}
+.opts{list-style:none;margin:0;padding:0}
+.opts li{display:grid;grid-template-columns:minmax(0,1fr) 64px auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.opts .sub{font-size:12px;color:var(--mute)}
+.opts .pp{font-family:var(--font-display);font-size:22px;text-align:right}
+@media(max-width:560px){.opts li{grid-template-columns:minmax(0,1fr) 56px auto}.opts li .tier{display:none}}
+.form{display:inline-flex;gap:3px;vertical-align:middle}
+.form i{font-style:normal;width:22px;height:22px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+.form .W{background:var(--pitch)}.form .D{background:var(--draw)}.form .L{background:var(--red)}
+.analysis ul{margin:10px 0 0;padding-left:18px}.analysis li{margin:6px 0}
+.psbig{font-family:var(--font-display);font-size:clamp(40px,7vw,64px);line-height:1;text-align:center}
+.psbig small{display:block;font-family:var(--font-body);font-size:13px;color:var(--mute);margin-top:4px}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters a{text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;background:var(--card)}
+.filters a[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}

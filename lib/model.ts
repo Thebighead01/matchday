@@ -38,6 +38,8 @@ export interface FitOptions {
   rho?: number; // low-score correlation adjustment
   iterations?: number;
   now?: Date;
+  /** Optional per-team prior means (default 1/1). Promoted teams start below average. */
+  priors?: Map<number, { attack: number; defence: number }>;
 }
 
 export function fitLeague(results: Result[], opts: FitOptions = {}): LeagueFit {
@@ -72,7 +74,11 @@ export function fitLeague(results: Result[], opts: FitOptions = {}): LeagueFit {
   for (let it = 0; it < (opts.iterations ?? 60); it++) {
     const aNum = new Map<number, number>(), aDen = new Map<number, number>();
     const dNum = new Map<number, number>(), dDen = new Map<number, number>();
-    for (const id of ids) { aNum.set(id, K); aDen.set(id, K); dNum.set(id, K); dDen.set(id, K); }
+    for (const id of ids) {
+      const pr = opts.priors?.get(id);
+      aNum.set(id, K * (pr?.attack ?? 1)); aDen.set(id, K);
+      dNum.set(id, K * (pr?.defence ?? 1)); dDen.set(id, K);
+    }
     for (const g of games) {
       // home attacking, away defending
       aNum.set(g.home, aNum.get(g.home)! + g.w * g.hg);
@@ -146,25 +152,54 @@ export function scoreMatrix(lh: number, la: number, rho = -0.1, max = 10): numbe
 
 export type Probs = Record<MarketKey, Record<string, number>>;
 
-export function marketProbs(g: number[][]): Probs {
-  let H = 0, D = 0, A = 0, O15 = 0, O25 = 0, O35 = 0, GG = 0;
+/**
+ * Every market we price. Half markets split total expected goals by the league's first-half share
+ * (about 44% of goals come before half-time in most leagues) and treat halves as independent Poisson.
+ */
+export function marketProbs(g: number[][], h1Share = 0.45): Probs {
+  let H = 0, D = 0, A = 0, O05 = 0, O15 = 0, O25 = 0, O35 = 0, GG = 0, mean = 0;
   for (let i = 0; i < g.length; i++) for (let j = 0; j < g[i].length; j++) {
     const p = g[i][j];
     if (i > j) H += p; else if (i === j) D += p; else A += p;
     const t = i + j;
+    mean += t * p;
+    if (t > 0) O05 += p;
     if (t > 1) O15 += p;
     if (t > 2) O25 += p;
     if (t > 3) O35 += p;
     if (i > 0 && j > 0) GG += p;
   }
+  const l1 = mean * h1Share, l2 = mean * (1 - h1Share);
+  let first = 0, second = 0, equal = 0;
+  for (let a = 0; a <= 10; a++) for (let b = 0; b <= 10; b++) {
+    const p = pois(a, l1) * pois(b, l2);
+    if (a > b) first += p; else if (b > a) second += p; else equal += p;
+  }
+  const hs = first + second + equal;
   return {
     "1X2": { "1": H, X: D, "2": A },
     DC: { "1X": H + D, X2: D + A, "12": H + A },
+    OU05: { O: O05, U: 1 - O05 },
     OU15: { O: O15, U: 1 - O15 },
     OU25: { O: O25, U: 1 - O25 },
     OU35: { O: O35, U: 1 - O35 },
     GG: { Y: GG, N: 1 - GG },
+    H1G: { O: 1 - Math.exp(-l1), U: Math.exp(-l1) },
+    HSH: { "1": first / hs, "2": second / hs, E: equal / hs },
   };
+}
+
+/** Most likely scoreline within the most likely result, so the score agrees with the 1X2 lean. */
+export function predictedScore(g: number[][]): { h: number; a: number; p: number } {
+  let H = 0, D = 0, A = 0;
+  for (let i = 0; i < g.length; i++) for (let j = 0; j < g[i].length; j++) { if (i > j) H += g[i][j]; else if (i === j) D += g[i][j]; else A += g[i][j]; }
+  const want = H >= D && H >= A ? "H" : A >= D ? "A" : "D";
+  let best = { h: 1, a: 1, p: 0 };
+  for (let i = 0; i < g.length; i++) for (let j = 0; j < g[i].length; j++) {
+    const r = i > j ? "H" : i === j ? "D" : "A";
+    if (r === want && g[i][j] > best.p) best = { h: i, a: j, p: g[i][j] };
+  }
+  return best;
 }
 
 /** Remove the bookmaker margin from a set of prices covering one market (proportional method). */
@@ -183,7 +218,7 @@ export function devig(prices: Record<string, number>): Record<string, number> | 
 export function blendWithMarket(model: Probs, odds: Partial<Record<MarketKey, Record<string, number>>>, w: number): Probs {
   const out = JSON.parse(JSON.stringify(model)) as Probs;
   if (w <= 0) return out;
-  for (const key of ["1X2", "OU15", "OU25", "OU35", "GG"] as MarketKey[]) {
+  for (const key of (Object.keys(MARKETS) as MarketKey[]).filter((k) => k !== "DC")) {
     const o = odds[key];
     const need = MARKETS[key].sels.map((s) => s.sel);
     if (!o || !need.every((s) => o[s] > 1)) continue;

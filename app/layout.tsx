@@ -19,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <header className="top">
             <div className="wrap">
               <Link href="/" className="brand">Matchday</Link>
-              <nav><Link href="/">Fixtures</Link><Link href="/tracker">Tracker</Link></nav>
+              <nav><Link href="/">Fixtures</Link><Link href="/tracker">Track record</Link></nav>
             </div>
           </header>
           <main className="wrap" style={{ paddingBottom: 96 }}>{children}</main>

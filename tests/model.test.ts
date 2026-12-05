@@ -71,3 +71,13 @@ test("api odds mapping", () => {
   assert.deepEqual(mapApiOdd("Double Chance", "Draw/Away"), { market: "DC", sel: "X2" });
   assert.equal(mapApiOdd("Goals Over/Under", "Over 4.5"), null);
 });
+
+test("promoted-team prior pulls an unknown side below average", () => {
+  const now = new Date("2026-12-05");
+  const res: Result[] = [];
+  for (let k = 0; k < 6; k++) for (let h = 0; h < 6; h++) for (let a = 0; a < 6; a++) if (h !== a) res.push({ home: h, away: a, hg: 1, ag: 1, date: new Date(now.getTime() - (k * 30 + h + a) * 864e5) });
+  res.push({ home: 6, away: 0, hg: 1, ag: 1, date: now }, { home: 1, away: 6, hg: 1, ag: 1, date: now });
+  const plain = fitLeague(res, { now }).teams.get(6)!;
+  const pr = fitLeague(res, { now, priors: new Map([[6, { attack: 0.78, defence: 1.25 }]]) }).teams.get(6)!;
+  assert.ok(pr.attack < plain.attack && pr.defence > plain.defence, `${pr.attack} ${plain.attack}`);
+});
