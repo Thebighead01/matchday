@@ -134,3 +134,13 @@ details summary{cursor:pointer;font-weight:600}
 .filters{display:flex;gap:6px;flex-wrap:wrap}
 .filters a{text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;background:var(--card)}
 .filters a[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+
+
+
+
+/* team rows: keep club badges small everywhere */
+.teams{display:grid;gap:4px;min-width:0}
+.team{display:flex;align-items:center;gap:8px;font-weight:600;min-width:0}
+.team img,.mc img{width:14px;height:14px;object-fit:contain;flex:none}
+.league h2 img{width:18px;height:18px;object-fit:contain;flex:none}
