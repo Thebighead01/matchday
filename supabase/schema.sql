@@ -128,3 +128,10 @@ alter table research enable row level security;
 alter table my_odds enable row level security;
 alter table slips enable row level security;
 alter table legs enable row level security;
+
+-- Newer Supabase projects don't grant table access automatically. The app uses the service role.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;

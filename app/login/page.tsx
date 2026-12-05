@@ -9,7 +9,7 @@ export default function Login() {
     e.preventDefault(); setBusy(true); setErr("");
     const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) });
     if (r.ok) window.location.href = "/";
-    else { setErr("Wrong password."); setBusy(false); }
+    else { const j = await r.json().catch(() => ({})); setErr(j.error || "Sign-in failed."); setBusy(false); }
   }
   return (
     <form onSubmit={submit} className="card" style={{ maxWidth: 380, margin: "60px auto", display: "grid", gap: 12 }}>

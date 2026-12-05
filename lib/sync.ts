@@ -6,6 +6,8 @@ import { env } from "./env.ts";
 import { TRACKED_LEAGUES } from "./leagues.ts";
 import { mapApiOdd, settle } from "./markets.ts";
 import { fitLeague, type Result } from "./model.ts";
+import { FD_CODES, fetchSeason, indexResults } from "./footballdata.ts";
+import { matchTeams } from "./teammatch.ts";
 
 const FINISHED = new Set(["FT", "AET", "PEN"]);
 const VOID = new Set(["CANC", "ABD", "AWD", "WO"]);
@@ -75,6 +77,37 @@ export async function fitAndStore(leagueId: number) {
   return true;
 }
 
+/**
+ * Fit a league from football-data.co.uk results (current + previous season) and store ratings
+ * against API-Football team ids, matched by name. Returns a short report.
+ */
+export async function fitFromFootballData(leagueId: number, season: number): Promise<string> {
+  const code = FD_CODES[leagueId];
+  if (!code) return "no free source";
+  const [cur, prev] = await Promise.all([fetchSeason(code, season), fetchSeason(code, season - 1)]);
+  const named = [...cur, ...prev];
+  if (named.length < 30) return `only ${named.length} results found`;
+  const { results, names } = indexResults(named);
+  const fit = fitLeague(results);
+  // teams we need ratings for: every team appearing in this league's stored fixtures
+  const fx = must(await db().from("fixtures").select("home_id,away_id").eq("league_id", leagueId).limit(5000), "league fixtures") as any[];
+  const ids = [...new Set(fx.flatMap((f) => [f.home_id, f.away_id]))];
+  const teams = must(await db().from("teams").select("id,name").in("id", ids.length ? ids : [-1]), "teams") as any[];
+  // only match against teams that played in the current season, so relegated sides don't steal names
+  const curNames = new Set(cur.flatMap((r) => [r.home, r.away]));
+  const pool = curNames.size >= 10 ? names.filter((n) => curNames.has(n)) : names;
+  const map = matchTeams(teams, pool);
+  const rows: object[] = [];
+  for (const [teamId, name] of map) {
+    const t = fit.teams.get(names.indexOf(name));
+    if (t) rows.push({ league_id: leagueId, team_id: teamId, attack: t.attack, defence: t.defence, games: t.games });
+  }
+  await upsertChunks("ratings", rows, "league_id,team_id");
+  must(await db().from("league_params").upsert({ league_id: leagueId, mu: fit.mu, home_adv: fit.homeAdv, rho: fit.rho, matches_used: fit.matches, fitted_at: new Date().toISOString() }), "save params");
+  const unmatched = teams.filter((t) => !map.has(t.id)).map((t) => t.name);
+  return `${fit.matches} results, ${rows.length}/${teams.length} teams matched${unmatched.length ? ` (unmatched: ${unmatched.slice(0, 4).join(", ")})` : ""}`;
+}
+
 export async function runSync(budgetMs = 270_000, only?: ("fixtures" | "results" | "odds" | "injuries" | "settle")[]): Promise<SyncLog> {
   const deadline = Date.now() + budgetMs;
   const left = () => deadline - Date.now();
@@ -110,6 +143,17 @@ export async function runSync(budgetMs = 270_000, only?: ("fixtures" | "results"
     let done = 0;
     for (const l of stale) {
       if (left() < 25_000) { log.done = false; break; }
+      if (FD_CODES[l.id]) {
+        // free results source; no API calls used
+        try {
+          const report = await fitFromFootballData(l.id, l.season);
+          log.steps.push(`model ${l.id}: ${report}`);
+          must(await db().from("leagues").update({ results_synced_at: new Date().toISOString() }).eq("id", l.id), "mark synced");
+        } catch (e: any) { log.errors.push(`model ${l.id}: ${e.message}`); }
+        done++;
+        continue;
+      }
+      if (process.env.API_FOOTBALL_PLAN !== "paid") continue; // free plan can't read current-season history
       const cur = await api<ApiFixture>("/fixtures", { league: l.id, season: l.season });
       await storeHistory(cur.response);
       const { count } = await db().from("fixtures").select("id", { count: "exact", head: true }).eq("league_id", l.id).eq("season", l.season - 1);

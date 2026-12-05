@@ -34,7 +34,7 @@ export default async function Match({ params }: { params: Promise<{ id: string }
         <div style={{ flexBasis: `${A * 100}%`, background: "var(--red)" }}>{A > 0.1 && `2 · ${(A * 100).toFixed(0)}%`}</div>
       </div>
       <p className="small mute" style={{ marginTop: 8 }}>
-        Rating confidence {(p.confidence * 100).toFixed(0)}%{!p.rated && " · thin data: one or both teams have no rating in this competition, so the market carries more weight"}
+        Rating confidence {(p.confidence * 100).toFixed(0)}%{!p.rated && " · no model yet: one or both teams have no rating in this competition, so only the bookmaker\u2019s view is shown"}
         {p.research && ` · research applied (baseline xG ${p.baseLh.toFixed(2)} – ${p.baseLa.toFixed(2)})`}
       </p>
 
@@ -62,7 +62,7 @@ export default async function Match({ params }: { params: Promise<{ id: string }
 
       <section className="card" style={{ marginBottom: 20 }}>
         <h2 style={{ fontSize: 22, marginBottom: 8 }}>Markets</h2>
-        <MarketsTable lines={p.lines} fixture={{ id: f.id, match: `${f.home.name} vs ${f.away.name}`, league: f.league.name, kickoff: f.kickoff }} />
+        <MarketsTable rated={p.rated} lines={p.lines} fixture={{ id: f.id, match: `${f.home.name} vs ${f.away.name}`, league: f.league.name, kickoff: f.kickoff }} />
       </section>
 
       <ResearchPanel fixtureId={f.id} research={p.research as any} home={f.home.name} away={f.away.name} started={started} />

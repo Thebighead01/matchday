@@ -74,7 +74,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
                 <span className="val" style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   {p.best && <span className="badge">{p.best.label.replace(/^.*· /, "")} +{(p.best.edge! * 100).toFixed(0)}%</span>}
                   {p.research && <span className="badge dim">researched</span>}
-                  {!p.rated && <span className="badge warn">thin data</span>}
+                  {!p.rated && <span className="badge warn">no model yet</span>}
                 </span>
               </Link>
             );

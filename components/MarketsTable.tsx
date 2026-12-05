@@ -3,9 +3,9 @@ import { useRef, useState } from "react";
 import type { MarketLine } from "@/lib/predict.ts";
 import { useSlip } from "./slip.tsx";
 
-interface Props { lines: MarketLine[]; fixture: { id: number; match: string; league: string; kickoff: string } }
+interface Props { rated: boolean; lines: MarketLine[]; fixture: { id: number; match: string; league: string; kickoff: string } }
 
-export function MarketsTable({ lines, fixture }: Props) {
+export function MarketsTable({ rated, lines, fixture }: Props) {
   const { add, legs } = useSlip();
   const [mine, setMine] = useState<Record<string, string>>(() => Object.fromEntries(lines.filter((l) => l.myPrice).map((l) => [`${l.market}|${l.sel}`, String(l.myPrice)])));
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -22,7 +22,7 @@ export function MarketsTable({ lines, fixture }: Props) {
   const rows = lines.map((l) => {
     const my = Number(mine[`${l.market}|${l.sel}`]);
     const price = my > 1 ? my : l.bookPrice;
-    const e = price ? l.final * price - 1 : null;
+    const e = rated && price ? l.final * price - 1 : null;
     const kelly = price && e! > 0 ? (e! / (price - 1)) / 4 : 0;
     return { l, price, e, kelly };
   });
@@ -49,6 +49,7 @@ export function MarketsTable({ lines, fixture }: Props) {
           ))}
         </tbody>
       </table>
+      {!rated && <p className="note">No model rating for one or both teams yet, so these numbers are the bookmaker&apos;s view and no edge is shown.</p>}
       <p className="small mute">Model = statistics (+ research if run). Final = model blended with the bookmaker&apos;s margin-free odds. Edge uses your SportyBet price if entered, otherwise the API bookmaker. *Quarter-Kelly share of bankroll.</p>
     </div>
   );

@@ -24,7 +24,7 @@ export const env = {
   researchMaxSearches: () => num("RESEARCH_MAX_SEARCHES", 8),
   leagueMode: () => (process.env.LEAGUE_MODE === "all" ? "all" : "tracked") as "all" | "tracked",
   leagueIds: () => (process.env.LEAGUE_IDS || "").split(",").map((s) => Number(s.trim())).filter(Boolean),
-  syncDaysAhead: () => num("SYNC_DAYS_AHEAD", 2),
+  syncDaysAhead: () => num("SYNC_DAYS_AHEAD", 1), // free API plan only allows yesterday..tomorrow
   marketBlend: () => Math.min(1, Math.max(0, num("MARKET_BLEND", 0.5))),
   timezone: () => process.env.APP_TIMEZONE || "Africa/Lagos",
 };

@@ -90,7 +90,9 @@ export async function predictMany(fixtures: FixtureRow[], withDetail = false): P
     const matrix = scoreMatrix(lh, la, rho);
     const model = marketProbs(matrix);
     const book = O.get(f.id) ?? {};
-    const final: Probs = blendWithMarket(model, book, p ? w : Math.max(w, 0.8));
+    // Without ratings for both teams there is no real model: show the market's view and no edges.
+    const rated = !!(p && home && away);
+    const final: Probs = blendWithMarket(model, book, rated ? w : 1);
     const my = M.get(f.id) ?? {};
     const lines: MarketLine[] = [];
     for (const key of MARKET_KEYS) for (const s of MARKETS[key].sels) {
@@ -100,14 +102,14 @@ export async function predictMany(fixtures: FixtureRow[], withDetail = false): P
       lines.push({
         market: key, sel: s.sel, label: `${MARKETS[key].name} · ${s.label}`,
         model: pm, final: pf, fair: 1 / pf, bookPrice, myPrice, price,
-        edge: price ? edge(pf, price) : null, kelly: price ? kellyStake(pf, price) : 0,
+        edge: rated && price ? edge(pf, price) : null, kelly: rated && price ? kellyStake(pf, price) : 0,
       });
     }
     const priced = lines.filter((l) => l.edge != null && l.edge > 0.02);
     const best = priced.sort((a, b) => b.edge! - a.edge!)[0] ?? null;
     return {
       fixture: f, lh, la, baseLh: base.lh, baseLa: base.la,
-      confidence: confidence(home, away), rated: !!(p && home && away),
+      confidence: confidence(home, away), rated,
       matrix: withDetail ? matrix : [], lines, best, research: rs ?? null, injuries: INJ.get(f.id) ?? [],
     };
   });
